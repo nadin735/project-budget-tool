@@ -10,6 +10,7 @@ A budget controlling tool for projects. Cost overviews are read from PDF files, 
 - Budget plan from manual input or read from a project charter PDF.
 - Cost overview from PDF: items are detected and shown for review before they count.
 - Budget burndown chart, planned versus actual, with an optional forecast line.
+- Earned value analysis (PV, EV, AC, CPI, SPI, forecast total cost EAC and variance VAC) from an estimated percent complete, and a one page status report that prints as PDF.
 - Recommendation with forecast: risk level, and "without adjustment" versus "with the tips applied".
 - Separate project data per client or company.
 - Demo data: "Try with demo data" loads two fictional projects without a login.

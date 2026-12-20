@@ -1,3 +1,4 @@
+import { createPortal } from 'react-dom';
 import React, { useState, useEffect, useRef, useMemo } from 'react';
 import {
   LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip,
@@ -126,6 +127,14 @@ const T = {
     warnArea: (name, spent, budget) => `Bereich „${name}" überschreitet sein Budget: ${spent} von ${budget}.`,
     forecastExhausted: () => 'Budget ist bereits ausgeschöpft.',
     forecastNoBookings: () => 'Noch keine Buchungen — keine Prognose möglich.',
+    evmTitle: 'Earned Value',
+    evmPct: 'Fertigstellungsgrad (Schätzung)',
+    evmPv: 'Geplanter Wert (PV)', evmEv: 'Erarbeiteter Wert (EV)', evmAc: 'Ist-Kosten (AC)',
+    evmCpi: 'Kostenindex (CPI)', evmSpi: 'Terminindex (SPI)', evmEac: 'Prognose Gesamtkosten (EAC)', evmVac: 'Abweichung zum Budget (VAC)',
+    evmHintGood: 'Im Plan: Kosten und Termin liegen bei 1,0 oder besser.',
+    evmHintCost: 'Die Kosten laufen dem Fortschritt davon (CPI unter 1).',
+    evmHintTime: 'Der Fortschritt liegt hinter dem Plan (SPI unter 1).',
+    reportBtn: 'Statusbericht (PDF)', reportTitle: 'Statusbericht', reportNote: 'Erstellt mit dem Budget & Cost Tracker. Fertigstellungsgrad ist eine Schätzung.',
     forecastBeforeEnd: (d, end) => `Bei aktuellem Tempo reicht das Budget bis ${d} — vor Projektende (${end}).`,
     forecastAfterEnd: (d) => `Bei aktuellem Tempo reicht das Budget über das Projektende hinaus (bis ${d}).`,
     summaryHeader: (name, today) => `${name} — Management Summary (${today})`,
@@ -201,6 +210,14 @@ const T = {
     warnArea: (name, spent, budget) => `Area "${name}" is over its budget: ${spent} of ${budget}.`,
     forecastExhausted: () => 'Budget is already exhausted.',
     forecastNoBookings: () => 'No entries yet — forecast not possible.',
+    evmTitle: 'Earned value',
+    evmPct: 'Percent complete (estimate)',
+    evmPv: 'Planned value (PV)', evmEv: 'Earned value (EV)', evmAc: 'Actual cost (AC)',
+    evmCpi: 'Cost index (CPI)', evmSpi: 'Schedule index (SPI)', evmEac: 'Forecast total cost (EAC)', evmVac: 'Variance at completion (VAC)',
+    evmHintGood: 'On plan: cost and schedule are at 1.0 or better.',
+    evmHintCost: 'Cost is running ahead of progress (CPI below 1).',
+    evmHintTime: 'Progress is behind plan (SPI below 1).',
+    reportBtn: 'Status report (PDF)', reportTitle: 'Status report', reportNote: 'Created with the Budget & Cost Tracker. Percent complete is an estimate.',
     forecastBeforeEnd: (d, end) => `At the current rate, the budget lasts until ${d} — before the project ends (${end}).`,
     forecastAfterEnd: (d) => `At the current rate, the budget lasts beyond the project end (until ${d}).`,
     summaryHeader: (name, today) => `${name} — Management Summary (${today})`,
@@ -276,6 +293,14 @@ const T = {
     warnArea: (name, spent, budget) => `المجال "${name}" تجاوز ميزانيته: ${spent} من ${budget}.`,
     forecastExhausted: () => 'الميزانية مستنفدة بالفعل.',
     forecastNoBookings: () => 'لا توجد قيود بعد — لا يمكن وضع توقّع.',
+    evmTitle: 'القيمة المكتسبة',
+    evmPct: 'نسبة الإنجاز (تقدير)',
+    evmPv: 'القيمة المخططة (PV)', evmEv: 'القيمة المكتسبة (EV)', evmAc: 'التكلفة الفعلية (AC)',
+    evmCpi: 'مؤشر التكلفة (CPI)', evmSpi: 'مؤشر الجدول (SPI)', evmEac: 'التكلفة الإجمالية المتوقعة (EAC)', evmVac: 'الانحراف عن الميزانية (VAC)',
+    evmHintGood: 'ضمن الخطة: التكلفة والجدول عند 1.0 أو أفضل.',
+    evmHintCost: 'التكلفة تسبق التقدم (CPI أقل من 1).',
+    evmHintTime: 'التقدم متأخر عن الخطة (SPI أقل من 1).',
+    reportBtn: 'تقرير الحالة (PDF)', reportTitle: 'تقرير الحالة', reportNote: 'أُنشئ بواسطة متتبع الميزانية والتكاليف. نسبة الإنجاز تقدير.',
     forecastBeforeEnd: (d, end) => `بالمعدل الحالي، تكفي الميزانية حتى ${d} — قبل نهاية المشروع (${end}).`,
     forecastAfterEnd: (d) => `بالمعدل الحالي، تكفي الميزانية حتى ما بعد نهاية المشروع (حتى ${d}).`,
     summaryHeader: (name, today) => `${name} — ملخص الإدارة (${today})`,
@@ -878,6 +903,19 @@ function getForecast(project) {
   };
 }
 
+// Earned Value: PV = Budget x Zeitfortschritt, EV = Budget x Fertigstellungsgrad, AC = Ist-Kosten.
+function getEarnedValue(project, pctDone) {
+  const bac = Number(project.budget) || 0;
+  const pct = clamp01(Number(pctDone) / 100);
+  const pv = bac * getTimeProgress(project);
+  const ev = bac * pct;
+  const ac = getSpent(project);
+  const cpi = ac > 0 ? ev / ac : null;
+  const spi = pv > 0 ? ev / pv : null;
+  const eac = cpi && cpi > 0 ? bac / cpi : null;
+  return { bac, pv, ev, ac, cv: ev - ac, sv: ev - pv, cpi, spi, eac, vac: eac === null ? null : bac - eac };
+}
+
 function buildBurndownSeries(project, projectedFinalPct) {
   const start = new Date(project.start);
   const end = new Date(project.end);
@@ -1426,6 +1464,57 @@ function PortfolioView({ projects, onSelect, onAdd, onDelete, onImport, onLoadDe
 /* Detail-Ansicht                                                      */
 /* ------------------------------------------------------------------ */
 
+function EvmPanel({ project, status, lang }) {
+  const [pct, setPct] = useState(Math.round(status.timePct * 100));
+  const e = getEarnedValue(project, pct);
+  const f1 = (n) => (n === null ? '–' : n.toFixed(2).replace('.', CURRENT_LANG === 'en' ? '.' : ','));
+  const hint = e.cpi !== null && e.cpi < 0.95 ? t('evmHintCost') : e.spi !== null && e.spi < 0.95 ? t('evmHintTime') : t('evmHintGood');
+  const rows = [
+    [t('evmPv'), fmtEUR(e.pv)], [t('evmEv'), fmtEUR(e.ev)], [t('evmAc'), fmtEUR(e.ac)],
+    [t('evmCpi'), f1(e.cpi)], [t('evmSpi'), f1(e.spi)],
+    [t('evmEac'), e.eac === null ? '–' : fmtEUR(e.eac)], [t('evmVac'), e.vac === null ? '–' : fmtEUR(e.vac)],
+  ];
+  function printReport() {
+    document.body.classList.add('print-report-mode');
+    const done = () => { document.body.classList.remove('print-report-mode'); window.removeEventListener('afterprint', done); };
+    window.addEventListener('afterprint', done);
+    window.print();
+  }
+  return (
+    <section className="panel evm-panel">
+      <div className="evm-head">
+        <h2 className="panel-title" style={{ margin: 0 }}>{t('evmTitle')}</h2>
+        <button type="button" className="evm-print" onClick={printReport}>{t('reportBtn')}</button>
+      </div>
+      <label className="evm-slider">
+        <span>{t('evmPct')}: <strong>{pct} %</strong></span>
+        <input type="range" min="0" max="100" value={pct} onChange={(ev) => setPct(Number(ev.target.value))} aria-label={t('evmPct')} />
+      </label>
+      <div className="evm-grid">
+        {rows.map(([k, v]) => (<div key={k} className="evm-cell"><span>{k}</span><strong>{v}</strong></div>))}
+      </div>
+      <p className="evm-hint">{hint}</p>
+      {createPortal(
+        <div className="print-report">
+          <h1>{t('reportTitle')}: {project.name}</h1>
+          <p>{fmtDate(TODAY)} · {fmtDate(project.start)} – {fmtDate(project.end)}</p>
+          <table><tbody>
+            <tr><td>Status</td><td>{t(LEVEL_LABEL_KEY[status.level])}</td></tr>
+            <tr><td>Budget</td><td>{fmtEUR(project.budget)}</td></tr>
+            <tr><td>{t('evmPct')}</td><td>{pct} %</td></tr>
+            {rows.map(([k, v]) => (<tr key={k}><td>{k}</td><td>{v}</td></tr>))}
+          </tbody></table>
+          <h2>{lang === 'de' ? 'Bereiche' : lang === 'ar' ? 'المجالات' : 'Areas'}</h2>
+          <table><tbody>
+            {getAreaBreakdown(project).map((b) => (<tr key={b.id || b.name}><td>{b.name}</td><td>{fmtEUR(b.spent)} / {fmtEUR(b.budget)}</td></tr>))}
+          </tbody></table>
+          <p className="print-note">{t('reportNote')}</p>
+        </div>, document.body)}
+    </section>
+  );
+}
+
+
 function DetailView({ project, onBack, onAddBooking, onDeleteBooking, onDeleteProject, onImport, allProjects, lang, setLang }) {
   const [showAddOverview, setShowAddOverview] = useState(false);
   const [forecastData, setForecastData] = useState(null);
@@ -1528,6 +1617,8 @@ function DetailView({ project, onBack, onAddBooking, onDeleteBooking, onDeletePr
         <TrendingUp size={15} />
         <span>{forecast.text}</span>
       </div>
+
+      <EvmPanel project={project} status={status} lang={lang} />
 
       <section className="panel">
         <div className="summary-head">
@@ -2030,6 +2121,27 @@ function App() {
         .warning-box svg { color: #E2574C; flex-shrink: 0; }
         .warning-box p { margin: 0 0 4px; }
         .warning-box p:last-child { margin-bottom: 0; }
+        .evm-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 14px; }
+        .evm-print { background: transparent; color: #E9D9A6; border: 1px solid #5B4F2A; border-radius: 4px; padding: 8px 14px; font-size: 13px; cursor: pointer; }
+        .evm-print:hover { background: #1D2A45; }
+        .evm-slider { display: block; font-size: 13px; color: #C5CEE6; margin-bottom: 14px; }
+        .evm-slider input { width: 100%; margin-top: 8px; accent-color: #D4A72C; }
+        .evm-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; }
+        .evm-cell { border: 1px solid #263758; border-radius: 4px; padding: 10px 12px; display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+        .evm-cell span { font-size: 11px; color: #93A0C2; }
+        .evm-cell strong { font-size: 17px; color: #F5F0E0; font-variant-numeric: tabular-nums; }
+        .evm-hint { font-size: 13px; color: #C5CEE6; margin: 12px 0 0; }
+        .print-report { display: none; }
+        @media print {
+          body.print-report-mode #root { display: none !important; }
+          body.print-report-mode .print-report { display: block; color: #000; background: #fff; font-family: Georgia, serif; padding: 12mm; }
+          body.print-report-mode .print-report h1 { font-size: 20pt; margin: 0 0 4pt; }
+          body.print-report-mode .print-report h2 { font-size: 13pt; margin: 16pt 0 4pt; }
+          body.print-report-mode .print-report table { width: 100%; border-collapse: collapse; font-size: 11pt; }
+          body.print-report-mode .print-report td { border-bottom: 1px solid #bbb; padding: 4pt 2pt; }
+          body.print-report-mode .print-report td:last-child { text-align: right; font-variant-numeric: tabular-nums; }
+          body.print-report-mode .print-note { font-size: 9pt; color: #555; margin-top: 14pt; }
+        }
         .forecast-box { max-width: 980px; margin: 0 auto 22px; background: #141F35; border: 1px solid #263758; border-radius: 4px; padding: 12px 14px; display: flex; gap: 10px; align-items: center; font-size: 13px; color: #DDE3F0; }
         .forecast-placeholder { font-size: 13px; color: #93A0C2; margin: 0; }
         .forecast-panel-body h3 { font-family: 'Spectral', serif; font-size: 14px; font-weight: 600; color: #F5F0E0; margin: 18px 0 8px; }

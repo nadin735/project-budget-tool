@@ -13,7 +13,7 @@ const ctx = {
   t: (k) => k, fmtEUR: (n) => String(n), fmtDate: (d) => d.toISOString().slice(0, 10),
 }
 vm.createContext(ctx)
-vm.runInContext(code + "\nthis.api={toPlainNumber,getSpent,getAreaBreakdown,getBudgetProgress,getTimeProgress,getStatus,getForecast}", ctx)
+vm.runInContext(code + "\nthis.api={toPlainNumber,getSpent,getAreaBreakdown,getBudgetProgress,getTimeProgress,getStatus,getForecast,getEarnedValue}", ctx)
 const api = ctx.api
 
 const project = (budget, bookings, start = "2026-01-01", end = "2026-05-01") => ({
@@ -60,4 +60,25 @@ test("Prognose: leer, aufgebraucht, laufend", () => {
 
 test("Keine Division durch null ohne Budget", () => {
   assert.equal(api.getBudgetProgress(project(0, [{ areaId: "a", amount: 10 }])), 0)
+})
+
+test("Earned Value: Budget 100000, 60 Tage von 120, 25 Prozent fertig, 40000 ausgegeben", () => {
+  // Stichtag 1. Maerz: Start 1. Jan, Ende 1. Mai = 120 Tage, davon 59 vergangen
+  const p = project(100000, [{ areaId: "a", amount: 40000 }])
+  const e = api.getEarnedValue(p, 25)
+  const timePct = api.getTimeProgress(p)
+  assert.equal(e.ev, 25000)
+  assert.equal(e.ac, 40000)
+  assert.ok(Math.abs(e.pv - 100000 * timePct) < 1e-6)
+  assert.ok(Math.abs(e.cpi - 0.625) < 1e-9)
+  assert.ok(Math.abs(e.spi - 25000 / e.pv) < 1e-9)
+  assert.ok(Math.abs(e.eac - 160000) < 1e-6)
+  assert.ok(Math.abs(e.vac + 60000) < 1e-6)
+})
+
+test("Earned Value: ohne Ausgaben keine Division durch null", () => {
+  const e = api.getEarnedValue(project(100000, []), 10)
+  assert.equal(e.cpi, null)
+  assert.equal(e.eac, null)
+  assert.equal(e.ev, 10000)
 })
