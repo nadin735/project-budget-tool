@@ -13,7 +13,7 @@ const ctx = {
   t: (k) => k, fmtEUR: (n) => String(n), fmtDate: (d) => d.toISOString().slice(0, 10),
 }
 vm.createContext(ctx)
-vm.runInContext(code + "\nthis.api={toPlainNumber,getSpent,getAreaBreakdown,getBudgetProgress,getTimeProgress,getStatus,getForecast,getEarnedValue}", ctx)
+vm.runInContext(code + "\nthis.api={toPlainNumber,getSpent,getAreaBreakdown,getBudgetProgress,getTimeProgress,getStatus,getForecast,getEarnedValue,getScenario}", ctx)
 const api = ctx.api
 
 const project = (budget, bookings, start = "2026-01-01", end = "2026-05-01") => ({
@@ -81,4 +81,13 @@ test("Earned Value: ohne Ausgaben keine Division durch null", () => {
   assert.equal(e.cpi, null)
   assert.equal(e.eac, null)
   assert.equal(e.ev, 10000)
+})
+
+test("Szenario: Kürzung trifft das Budget, Verzögerung verteuert", () => {
+  const p = project(100000, [{ areaId: "a", amount: 40000 }, { areaId: "b", amount: 19000 }])
+  const base = api.getScenario(p)
+  assert.ok(base.final > 100000)
+  const cut = api.getScenario(p, { a: -base.neededCut, b: -base.neededCut })
+  assert.ok(cut.final <= 100000)
+  assert.ok(api.getScenario(p, {}, 14).final > base.final)
 })

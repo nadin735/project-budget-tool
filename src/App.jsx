@@ -903,6 +903,23 @@ function getForecast(project) {
   };
 }
 
+// Scenario: each area keeps its spending pace for the remaining time, changed by a percentage.
+function getScenario(project, changes = {}, delayDays = 0) {
+  const elapsed = Math.max(1, daysBetween(project.start, TODAY.toISOString()));
+  const left = Math.max(0, daysBetween(TODAY.toISOString(), project.end)) + delayDays;
+  const areas = getAreaBreakdown(project).map((a) => {
+    const open = (a.spent / elapsed) * left;
+    return { ...a, open, final: a.spent + open * (1 + (changes[a.id] || 0) / 100) };
+  });
+  const spent = areas.reduce((s, a) => s + a.spent, 0);
+  const open = areas.reduce((s, a) => s + a.open, 0);
+  const final = areas.reduce((s, a) => s + a.final, 0);
+  const budget = Number(project.budget) || 0;
+  // Uniform cut of the open spend that would land exactly on budget.
+  const neededCut = open > 0 ? Math.max(0, Math.ceil((1 - (budget - spent) / open) * 100)) : 0;
+  return { areas, spent, final, budget, gap: budget - final, neededCut };
+}
+
 // Earned Value: PV = Budget x Zeitfortschritt, EV = Budget x Fertigstellungsgrad, AC = Ist-Kosten.
 function getEarnedValue(project, pctDone) {
   const bac = Number(project.budget) || 0;
@@ -1538,6 +1555,61 @@ function EvmPanel({ project, status, lang }) {
 }
 
 
+const SCENARIO_TEXT = {
+  de: { title: 'Was wäre wenn', note: 'Annahme: Jeder Bereich gibt im bisherigen Tempo weiter aus.', delay: 'Verzögerung', weeks: 'Wochen', final: 'Endkosten', under: 'unter Budget', over: 'über Budget', fit: 'Auf Budget bringen', reset: 'Zurücksetzen', open: 'offene Ausgaben', impossible: 'Mit Kürzen allein nicht mehr erreichbar' },
+  en: { title: 'What if', note: 'Assumption: every area keeps spending at its current pace.', delay: 'Delay', weeks: 'weeks', final: 'Final cost', under: 'under budget', over: 'over budget', fit: 'Bring back to budget', reset: 'Reset', open: 'remaining spend', impossible: 'Cuts alone can no longer reach the budget' },
+  ar: { title: 'ماذا لو', note: 'الافتراض: كل مجال يستمر بنفس وتيرة الإنفاق.', delay: 'التأخير', weeks: 'أسابيع', final: 'التكلفة النهائية', under: 'أقل من الميزانية', over: 'فوق الميزانية', fit: 'العودة إلى الميزانية', reset: 'إعادة', open: 'الإنفاق المتبقي', impossible: 'التخفيض وحده لم يعد يكفي' },
+};
+
+function ScenarioPanel({ project, lang }) {
+  const x = SCENARIO_TEXT[lang] || SCENARIO_TEXT.de;
+  const [changes, setChanges] = useState({});
+  const [weeks, setWeeks] = useState(0);
+  const s = getScenario(project, changes, weeks * 7);
+  const scale = Math.max(1, s.budget, s.final);
+  const over = s.gap < 0;
+  const fit = () => setChanges(Object.fromEntries(s.areas.map((a) => [a.id, -Math.min(100, s.neededCut)])));
+  const changed = weeks > 0 || Object.values(changes).some(Boolean);
+  return (
+    <section className="panel no-print scenario" aria-label={x.title}>
+      <div className="summary-head">
+        <h2>{x.title}</h2>
+        <div className="scenario-actions">
+          <button type="button" className="btn-ghost small" onClick={fit} disabled={!over || s.neededCut > 100}>{x.fit}</button>
+          <button type="button" className="btn-ghost small" onClick={() => { setChanges({}); setWeeks(0); }} disabled={!changed}>{x.reset}</button>
+        </div>
+      </div>
+      <p className="scenario-result" aria-live="polite">
+        {x.final} <strong className="mono">{fmtEUR(s.final)}</strong>
+        <b style={{ color: over ? '#FF8579' : '#6FD0AE' }}>{fmtEUR(Math.abs(s.gap))} {over ? x.over : x.under}</b>
+      </p>
+      <div className="scenario-bar" dir="ltr">
+        <i style={{ width: `${(s.spent / scale) * 100}%`, background: '#C9A227' }} />
+        <i style={{ width: `${((s.final - s.spent) / scale) * 100}%`, background: over ? '#E2574C' : '#4F9E86' }} />
+        <span style={{ left: `${(s.budget / scale) * 100}%` }} />
+      </div>
+      {over && s.neededCut > 100 && <p className="scenario-note">{x.impossible}</p>}
+      <div className="scenario-rows">
+        {s.areas.map((a) => (
+          <label key={a.id} className="scenario-row">
+            <span>{a.name}</span>
+            <input type="range" min="-100" max="50" step="1" value={changes[a.id] || 0} onChange={(e) => setChanges({ ...changes, [a.id]: Number(e.target.value) })} aria-label={`${a.name}: ${x.open}`} />
+            <span className="mono">{(changes[a.id] || 0) > 0 ? '+' : ''}{changes[a.id] || 0} %</span>
+            <span className="mono" style={{ color: a.budget > 0 && a.final > a.budget ? '#FF8579' : undefined }}>{fmtEUR(a.final)}</span>
+          </label>
+        ))}
+        <label className="scenario-row">
+          <span>{x.delay}</span>
+          <input type="range" min="0" max="26" value={weeks} onChange={(e) => setWeeks(Number(e.target.value))} aria-label={x.delay} />
+          <span className="mono">{weeks} {x.weeks}</span>
+          <span />
+        </label>
+      </div>
+      <p className="scenario-note">{x.note}</p>
+    </section>
+  );
+}
+
 function DetailView({ project, onBack, onAddBooking, onDeleteBooking, onDeleteProject, onImport, allProjects, lang, setLang }) {
   const [showAddOverview, setShowAddOverview] = useState(false);
   const [forecastData, setForecastData] = useState(null);
@@ -1640,6 +1712,8 @@ function DetailView({ project, onBack, onAddBooking, onDeleteBooking, onDeletePr
         <TrendingUp size={15} />
         <span>{forecast.text}</span>
       </div>
+
+      <ScenarioPanel project={project} lang={lang} />
 
       <EvmPanel project={project} status={status} lang={lang} />
 
@@ -2204,6 +2278,18 @@ function App() {
         .tips-list li { margin-bottom: 4px; }
         .forecast-box svg { color: #C9A227; flex-shrink: 0; }
 
+        .scenario-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+        .scenario-actions button:disabled { opacity: .35; cursor: default; }
+        .scenario-result { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 12px; margin: 0 0 10px; }
+        .scenario-result strong { font-size: 30px; }
+        .scenario-bar { position: relative; display: flex; height: 16px; background: #0F1930; border-radius: 4px; margin-bottom: 14px; }
+        .scenario-bar i { height: 100%; }
+        .scenario-bar span { position: absolute; top: -4px; width: 2px; height: 24px; background: #EEF1F8; }
+        .scenario-row { display: grid; grid-template-columns: minmax(80px, 140px) 1fr 76px 96px; gap: 10px; align-items: center; padding: 5px 0; font-size: 13px; }
+        .scenario-row span:nth-child(3), .scenario-row span:nth-child(4) { text-align: end; }
+        .scenario-row input { width: 100%; min-width: 0; accent-color: #C9A227; }
+        .scenario-note { font-size: 12px; color: #93A0C2; margin: 8px 0 0; }
+        @media (max-width: 560px) { .scenario-row { grid-template-columns: 1fr auto auto; } .scenario-row input { grid-column: 1 / -1; order: 4; } }
         .panel { max-width: 980px; margin: 0 auto 22px; background: #141F35; border: 1px solid #263758; border-radius: 6px; padding: 22px; box-shadow: 0 4px 16px rgba(0,0,0,0.18); }
         .chart-wrap { margin: 0 -6px; }
 
@@ -2339,6 +2425,7 @@ function App() {
           .area-row { grid-template-columns: 1fr; }
           .mode-choice { grid-template-columns: 1fr; }
         }
+        @media (max-width: 560px) { .panel { overflow-x: auto; } .summary-head { flex-wrap: wrap; gap: 8px; } .bookings-table { font-size: 12px; } .bookings-table th, .bookings-table td { padding-left: 3px !important; padding-right: 3px !important; } }
       `}</style>
 
       {!workspacesLoaded ? null : selected ? (
