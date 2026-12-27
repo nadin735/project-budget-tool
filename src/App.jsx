@@ -1987,7 +1987,15 @@ function App() {
     (async () => {
       const data = await loadJSON(`projects:${activeWorkspace}`, 4000);
       if (!cancelled) {
-        setProjects(Array.isArray(data) ? data : []);
+        let list = Array.isArray(data) ? data : [];
+      // Links from the suite page use ?demo=1: show the example only if nothing is stored yet.
+      const url = new URL(window.location.href);
+      if (url.searchParams.get('demo') === '1') {
+        url.searchParams.delete('demo');
+        window.history.replaceState(null, '', url);
+        if (!list.length) list = demoProjects();
+      }
+      setProjects(list);
         setSelectedId(null);
         projectsLoadedForRef.current = activeWorkspace;
         loadedRef.current = true;
