@@ -1412,6 +1412,29 @@ function PortfolioView({ projects, onSelect, onAdd, onDelete, onImport, onLoadDe
         </div>
       ) : (
         <div className="table-wrap">
+          <div className="burn-grid">
+            {sorted.map((p) => {
+              const series = buildBurndownSeries(p);
+              const forecast = getForecast(p);
+              return (
+                <button key={p.id} type="button" className="burn-card" onClick={() => onSelect(p.id)}>
+                  <span className="burn-head"><strong>{p.name}</strong><StatusPill level={getStatus(p).level} /></span>
+                  <span className="burn-figure mono">{fmtEUR(getSpent(p))} <small>/ {fmtEUR(p.budget)}</small></span>
+                  <span className="burn-bar"><i style={{ width: `${Math.min(100, (getSpent(p) / (p.budget || 1)) * 100)}%`, background: LEVEL_COLOR[getStatus(p).level] }} /></span>
+                  <ResponsiveContainer width="100%" height={150}>
+                    <LineChart data={series} margin={{ top: 8, right: 8, left: 8, bottom: 0 }}>
+                      <XAxis dataKey="label" tick={{ fontSize: 11, fill: '#8a93a6' }} interval="preserveStartEnd" />
+                      <YAxis hide domain={[0, (max) => Math.max(max, p.budget)]} />
+                      <Tooltip formatter={(v) => fmtEUR(v)} />
+                      <Line type="monotone" dataKey="geplant" stroke="#8a93a6" strokeDasharray="4 4" dot={false} isAnimationActive={false} />
+                      <Line type="monotone" dataKey="ist" stroke="#C9A227" strokeWidth={2.5} dot={false} isAnimationActive={false} />
+                    </LineChart>
+                  </ResponsiveContainer>
+                  <span className="burn-note">{forecast.text}</span>
+                </button>
+              );
+            })}
+          </div>
           <table className="ledger-table">
             <thead>
               <tr>
@@ -2081,6 +2104,15 @@ function App() {
         .totals-value { font-family: 'IBM Plex Mono', monospace; font-size: 20px; font-weight: 600; color: #F5F0E0; }
 
         .table-wrap { max-width: 980px; margin: 0 auto; background: #141F35; border: 1px solid #263758; border-radius: 6px; overflow: hidden; box-shadow: 0 4px 16px rgba(0,0,0,0.18); }
+        .burn-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 14px; padding: 16px; }
+        .burn-card { display: flex; flex-direction: column; gap: 8px; text-align: start; background: #101a2d; border: 1px solid #263758; border-radius: 8px; padding: 16px; color: inherit; font: inherit; cursor: pointer; }
+        .burn-card:hover { border-color: #C9A227; }
+        .burn-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+        .burn-figure { font-size: 24px; font-weight: 700; }
+        .burn-figure small { font-size: 13px; font-weight: 400; opacity: .6; }
+        .burn-bar { display: block; height: 8px; border-radius: 4px; background: #263758; overflow: hidden; }
+        .burn-bar i { display: block; height: 100%; }
+        .burn-note { font-size: 12px; opacity: .75; line-height: 1.5; }
         .ledger-table { width: 100%; border-collapse: collapse; font-size: 13px; }
         .ledger-table thead th { text-align: left; font-size: 11px; text-transform: uppercase; letter-spacing: 0.05em; color: #93A0C2; font-weight: 500; padding: 10px 14px; border-bottom: 1px solid #263758; background: #101A30; }
         .ledger-table td { padding: 12px 14px; border-bottom: 1px solid #1E2C4A; vertical-align: middle; color: #DDE3F0; }
